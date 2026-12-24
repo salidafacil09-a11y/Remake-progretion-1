@@ -1,0 +1,12 @@
+// Tablas pintadas y chapa gastada para los muebles (512, se repiten)
+#include "ruido.h"
+#define N 512
+static float col[N*N*4], hh[N*N]; static inline v3 H(int h){ v3 c={powf((h>>16&255)/255.f,2.2f),powf((h>>8&255)/255.f,2.2f),powf((h&255)/255.f,2.2f)}; return c; }
+static void luz(float str){ static float li[N*N]; for(int y=0;y<N;y++)for(int x=0;x<N;x++){ int i=y*N+x; float hx=hh[y*N+md(x+1,N)]-hh[y*N+md(x-1,N)],hy=hh[md(y+1,N)*N+x]-hh[md(y-1,N)*N+x]; float l=1+(-hx*.7f-hy*.9f)*str; float ao=0; for(int k=0;k<8;k++){ float a=k*.785f; ao+=fmaxf(0,hh[md(y+(int)(sinf(a)*5),N)*N+md(x+(int)(cosf(a)*5),N)]-hh[i]); } l*=1-.6f*sat(ao*.5f); li[i]=l<.4f?.4f:l>1.5f?1.5f:l; } for(int i=0;i<N*N;i++){ float*p=col+i*4; for(int k=0;k<3;k++)p[k]*=li[i]; p[3]=hh[i]; } }
+int main(){ v3 a=H(0x6d4c30),b=H(0x9c7349),c=H(0xc09a68),d=H(0x4a3220),g=H(0x8d8672);
+  for(int y=0;y<N;y++)for(int x=0;x<N;x++){ float u=x/(float)N,v=y/(float)N; int t=(int)(u*5); float bx=u*5-t; float r=h01(t,3,1),r2=h01(t,5,2); float vv=v+r; float e=fminf(bx,1-bx); float q=sm(.012f,.055f,e+.012f*pn(u*40,v*12,t,40));
+    float k0=0; for(int k=0;k<2;k++){ float ky=h01(t,k,7),kx=.3f+.4f*h01(t,k,8); float dy=v-ky; dy-=roundf(dy); float dd=hypotf((bx-kx)*.20f,dy*.55f); k0=fmaxf(k0,sm(.030f,.0f,dd)); vv+=.05f*sm(.10f,0,dd)*(dy>0?1:-1); }
+    float gr=pn(u*70+3*pn(u*5,v*2,t+9,5),v*4,t*3,0)*0+fbm((bx+r*9)*9+1.3f*fbm(bx*2,v*2,t,2,3),v*2,t*7,2,4); float ve=.5f+.5f*sinf((bx*16+gr*9+r*20)*1.6f); float h=q*(.55f+.10f*ve+.12f*gr-.12f*k0)+.05f*r2; v3 k=mix3(mix3(a,b,sat(.35f+gr*1.4f+r2*.4f)),c,sat(ve*.55f+gr-.1f)); k=mix3(k,d,k0*.8f); k=mix3(k,g,sm(.05f,.35f,fbm(u*5,v*5,80,5,4))*.45f); k=mul3(k,.82f+.30f*r); k=mix3(mul3(d,.5f),k,q); hh[y*N+x]=h; float*p=col+(y*N+x)*4; p[0]=k.x;p[1]=k.y;p[2]=k.z; }
+  luz(2.4f); wpfm("horneado/madera.pfm",col,N,N,4);
+  v3 m0=H(0x4d5a55),m1=H(0x6f7f77),r0=H(0x7a4526),r1=H(0xb0703a),m2=H(0x3a423f); for(int y=0;y<N;y++)for(int x=0;x<N;x++){ float u=x/(float)N,v=y/(float)N; float n=fbm(u*4,v*4,3,4,5); float o=fbm(u*6,v*6,31,6,5)+.10f*pn(u*40,v*40,2,40); float ru=sm(.10f,.20f,o); float ry=fbm(u*22,v*2.f,12,22,3); ru=fmaxf(ru,.7f*sm(.12f,.30f,ry+o*.6f)); float sc=sm(.035f,.0f,fabsf(pn(u*9,v*30,5,9)))*sm(0,.3f,pn(u*5,v*5,8,5)); v3 k=mix3(m0,m1,sat(.5f+n*1.5f)); k=mix3(k,mul3(m1,1.35f),sc*.6f); k=mix3(k,mix3(r0,r1,sat(.5f+pn(u*30,v*30,4,30))),ru); hh[y*N+x]=.5f-.16f*ru+.05f*pn(u*50,v*50,6,50)*ru-.05f*sc; float*p=col+(y*N+x)*4; p[0]=k.x;p[1]=k.y;p[2]=k.z; }
+  luz(2.6f); wpfm("horneado/chapa.pfm",col,N,N,4); }
