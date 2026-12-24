@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#1c2419">
+<title>NONE REMAIN — remake</title>
+<style>/*ESTILO*/</style>
+</head>
+<body class="cargando">
+<div id="lienzo"></div>
+<div id="juego">
+  <div id="toque"></div>
+  <div id="mira"><i></i><i></i><i></i><i></i><b></b></div><div id="marca"></div><div id="tubo"></div><div id="dolor"></div><div id="blanco"></div><div id="zafa"><b>¡Soltate!</b><span class="z-t">Tocá rápido el botón de atacar</span><span class="z-k">Clic izquierdo, rápido</span><span class="z-m">R1, rápido</span><i><u></u></i></div><div id="muerte"><b>Te agarraron</b></div>
+  <div id="picks"></div><div id="fija"></div>
+  <div id="wpn" class="clic" aria-label="Arma y vida: tocá para volver al arma anterior, mantené para elegir"><div class="wpn-left"><img class="wpn-ic" alt=""><span class="wpn-name"></span><div class="wpn-pips"></div></div><div class="wpn-right"><svg class="wpn-ring" viewBox="0 0 120 120" aria-hidden="true"></svg><div class="wpn-ammo"><b class="wpn-mag"></b><i class="wpn-sep"></i><span class="wpn-res"></span></div></div></div><button id="flechas" class="clic">Normales</button>
+  <div id="wsel"></div><div id="aviso"></div><div id="pista"></div>
+  <div id="pruebas" class="clic"><button data-p="hit">Hitboxes</button><button data-p="ene">Enemigos</button><button data-p="man">Maniquí</button><button data-p="len">Cámara lenta</button><button data-p="bal">Balas ∞</button></div>
+  <div id="datos"></div><div id="fps"></div>
+  <button id="bpausa" class="clic" aria-label="Pausa"><svg viewBox="0 0 48 48"><path d="M18 13v22M30 13v22"/></svg></button>
+  <div id="tactil">
+    <div id="joy"><div id="pal"></div></div>
+    <button data-b="correr" aria-label="Correr"><svg viewBox="0 0 48 48"><circle cx="30" cy="9" r="4"/><path d="M28 15l-7 11 8 6-3 11M21 26l-7 7-6-1M27 17l8 6 6-2M26 18l-9 0-4 6"/></svg><em>Correr</em></button>
+    <button data-b="atacar" aria-label="Atacar"><svg viewBox="0 0 48 48"><path d="M10 38l6-6M13 31l4 4M17 33C27 25 35 17 40 8c-9 5-17 13-25 23z"/></svg></button>
+    <button data-b="apuntar" aria-label="Apuntar"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="12"/><path d="M24 6v11M24 31v11M6 24h11M31 24h11"/></svg></button>
+    <button data-b="esquivar" aria-label="Rodar"><svg viewBox="0 0 48 48"><path d="M37 14A17 17 0 1 0 41 27M39 5l-1 10-10-1"/><circle cx="28" cy="20" r="3.6"/><path d="M25 23c-6 0-9 4-8 9l9 1 4-5"/></svg></button>
+    <button data-b="fijar" aria-label="Fijar enemigo"><svg viewBox="0 0 48 48"><path d="M8 17V8h9M31 8h9v9M40 31v9h-9M17 40H8v-9"/><path d="M24 16l8 8-8 8-8-8z"/></svg></button>
+    <button data-b="saltar" aria-label="Saltar"><svg viewBox="0 0 48 48"><circle cx="27" cy="8" r="4"/><path d="M25 14l-3 11 8 4 5 6M22 25l-9 6M15 17l10-2 8-6M12 43h24"/></svg><em></em></button>
+    <button data-b="agachar" aria-label="Agacharse"><svg viewBox="0 0 48 48"><circle cx="26" cy="13" r="4"/><path d="M24 19l-9 8 13 5-4 10M15 27l-3 8 6 6M26 21l8 6"/></svg></button>
+    <button data-b="usar" aria-label="Usar"><svg viewBox="0 0 48 48"><path d="M17 25V13a3 3 0 0 1 6 0v9m0-10a3 3 0 0 1 6 0v10m0-8a3 3 0 0 1 6 0v14c0 8-4 12-10 12s-9-3-12-9l-4-7c-1-3 2-5 4-3l4 4"/></svg><em></em></button>
+    <button data-b="escuchar" aria-label="Escuchar (mantener)"><svg viewBox="0 0 48 48"><path d="M15 20a10 10 0 0 1 20 0c0 7-7 8-7 14a6 6 0 0 1-11 3M20 20a5 5 0 0 1 10 0c0 3-3 4-4 6M40 12c3 5 3 11 0 16"/></svg></button>
+    <button data-b="x2" class="soloF" aria-label="Mira x2"><span>x2</span></button>
+    <button data-b="recargar" class="soloF" aria-label="Recargar"><svg viewBox="0 0 48 48"><path d="M37 20A14 14 0 1 0 38 28M38 10v11H27"/></svg></button>
+  </div>
+</div>
+<div id="armario"><div class="ar-fi"><small class="ar-ti"></small><h2 class="ar-no"></h2><p class="ar-ca"></p><div class="ar-ba"></div><button class="ar-eq">Equipar</button></div><button class="ar-iz" aria-label="Anterior">‹</button><button class="ar-de" aria-label="Siguiente">›</button><button class="ar-x" aria-label="Salir">Salir</button><div class="ar-tira"></div></div>
+<div id="medi"><div><b></b><span><i></i></span><small></small></div><button>Cortar</button></div>
+<div id="carga"><h1>NONE REMAIN</h1><div class="hilo"><i></i></div></div>
+<div id="menu" class="pan"></div>
+<div id="giro">Girá el teléfono para jugar</div>
+<script>/*JUEGO*/</script>
+</body>
+</html>
