@@ -1,0 +1,73 @@
+// Árboles: tronco modelado + láminas de hojas sobre copas redondeadas (cerca), y una lámina con la foto del mismo árbol (lejos).
+// La foto se saca al cargar, con la luz del mapa, desde 8 rumbos
+import * as T from 'three';
+import { TEX } from './arte.js';
+import { alt } from './terreno.js';
+import { rng, lerp, fbm2, sat } from './util.js';
+import { matLamina, matSombra, laminas, geoCruz, cortable, CASCO } from './viento.js';
+import { lisa, SOMBRA } from './sombreado.js';
+function tubo(P, u, n, ix, uv, pts, rad, seg = 9) {
+  const b0 = P.length / 3; let len = 0; const t = new T.Vector3(), a = new T.Vector3(1, 0, 0), b = new T.Vector3();
+  pts.forEach((p, i) => { t.subVectors(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)]).normalize(); a.addScaledVector(t, -a.dot(t)).normalize(); b.crossVectors(t, a); if (i) len += p.distanceTo(pts[i - 1]);
+    for (let k = 0; k <= seg; k++) { const an = k / seg * Math.PI * 2, r = rad(i / (pts.length - 1), an), x = Math.cos(an), y = Math.sin(an); P.push(p.x + (a.x * x + b.x * y) * r, p.y + (a.y * x + b.y * y) * r, p.z + (a.z * x + b.z * y) * r); n.push(a.x * x + b.x * y, a.y * x + b.y * y, a.z * x + b.z * y); uv.push(k / seg * 2, len / 1.6); } });
+  for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < seg; k++) { const q = b0 + i * (seg + 1) + k, w = q + seg + 1; ix.push(q, q + 1, w, q + 1, w + 1, w); }
+}
+// silueta de cada rama de hojas (de -1 a 1): dibujar el polígono justo, y no el cuadrado entero, ahorra pintar aire
+function especie(sem, o) {
+  const r = rng(sem), P = [], n = [], ix = [], uv = [], V = (x, y, z) => new T.Vector3(x, y, z), H = o.alto, lx = (r() - .5) * o.torcido, lz = (r() - .5) * o.torcido, copas = [];
+  const eje = (t) => V(lx * t * t * H * .3 + Math.sin(t * 4 + sem) * .12 * o.torcido, t * H * o.fuste, lz * t * t * H * .3 + Math.cos(t * 3.3 + sem) * .12 * o.torcido);
+  tubo(P, 0, n, ix, uv, Array.from({ length: 10 }, (_, i) => { const p = eje(i / 9); p.y -= i ? 0 : .5; return p; }), (t, an) => o.grueso * (1 - .62 * t) * (1 + .75 * Math.exp(-t * 11) * (1 + .45 * Math.sin(an * 5 + sem))), 11);
+  for (let i = 0; i < o.ramas; i++) { const t = lerp(o.desde, .98, (i + .3 * r()) / o.ramas), p0 = eje(t), an = i * 2.4 + r() * .7, L = o.largo * (1.15 - .55 * t) * (.8 + .4 * r()), up = lerp(o.sube, o.sube + .5, t), p1 = p0.clone().add(V(Math.cos(an) * L * .5, up * L * .32, Math.sin(an) * L * .5)), p2 = p0.clone().add(V(Math.cos(an + .2) * L, up * L, Math.sin(an + .2) * L)); const c = new T.QuadraticBezierCurve3(p0, p1, p2); tubo(P, 0, n, ix, uv, c.getPoints(5), (q) => o.grueso * .38 * (1 - t * .4) * (1 - .75 * q), 6); copas.push([p2, o.copa * (.75 + .5 * r())]); }
+  const tp = eje(1); copas.push([tp.clone().add(V(0, o.copa * .5, 0)), o.copa * 1.05]);
+  const tr = new T.BufferGeometry(); tr.setAttribute('position', new T.Float32BufferAttribute(P, 3)); tr.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); tr.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); tr.setIndex(ix);
+  // hojas: láminas repartidas sobre cada copa, mirando hacia fuera; la normal sale del centro (se ve como un volumen)
+  const cen = V(0, 0, 0); copas.forEach((c) => cen.addScaledVector(c[0], 1 / copas.length)); let ymin = 1e9, ymax = -1e9; copas.forEach(([c, R]) => { ymin = Math.min(ymin, c.y - R); ymax = Math.max(ymax, c.y + R); });
+  const p = [], nn = [], u = [], av = [], col = [], ii = [], fan = [], q = new T.Quaternion(), z = V(0, 0, 1), A = V(), N = V();
+  for (const [c, R] of copas) { const m = Math.round(o.hojas * (R / o.copa) ** 2); for (let k = 0; k < m; k++) { const y = 1 - 2 * (k + .5) / m, rr = Math.sqrt(1 - y * y), an = k * 2.39996 + r(); const d = V(rr * Math.cos(an), y * .82, rr * Math.sin(an)), pos = c.clone().addScaledVector(d, R * (.62 + .32 * r())); q.setFromUnitVectors(z, A.copy(d).add(V((r() - .5) * .9, (r() - .5) * .9, (r() - .5) * .9)).normalize()); const s = o.hoja * (.75 + .55 * r()), ro = r() * 6.28, b = p.length / 3; N.copy(d).multiplyScalar(.75).add(A.subVectors(pos, cen).normalize()).normalize(); const prof = sat((pos.y - ymin) / (ymax - ymin)), lum = lerp(.80, 1.62, prof ** .8) * (.90 + .2 * r()), am = r();
+    for (const [i, j] of o.celda[0] ? CASCO.B : CASCO.A) { const v = V((i * Math.cos(ro) - j * Math.sin(ro)) * s / 2, (i * Math.sin(ro) + j * Math.cos(ro)) * s / 2, 0).applyQuaternion(q); p.push(pos.x + v.x, pos.y + v.y, pos.z + v.z); const w = N.clone().addScaledVector(v, .5 / s).normalize(); nn.push(w.x, w.y, w.z); u.push(o.celda[0] + (i + 1) / 4, o.celda[1] + (j + 1) / 4); av.push(.6 + .4 * prof + .15 * (1 + i * j)); col.push(lum * lerp(o.tinte[0], o.tinte2[0], am), lum * lerp(o.tinte[1], o.tinte2[1], am), lum * lerp(o.tinte[2], o.tinte2[2], am)); }
+    fan.push([pos.distanceTo(cen), b, (o.celda[0] ? CASCO.B : CASCO.A).length]); } }
+  // primero las láminas de afuera: tapan a las de adentro y la placa se ahorra pintarlas dos veces
+  fan.sort((a, b) => b[0] - a[0]); for (const [, b, k] of fan) for (let i = 1; i < k - 1; i++) ii.push(b, b + i, b + i + 1);
+  const ho = new T.BufferGeometry(); ho.setAttribute('position', new T.Float32BufferAttribute(p, 3)); ho.setAttribute('normal', new T.Float32BufferAttribute(nn, 3)); ho.setAttribute('uv', new T.Float32BufferAttribute(u, 2)); ho.setAttribute('aV', new T.Float32BufferAttribute(av, 1)); ho.setAttribute('color', new T.Float32BufferAttribute(col, 3)); ho.setIndex(ii); ho.computeBoundingBox();
+  return { tr, ho, alto: ymax + .6, ancho: Math.max(ho.boundingBox.max.x, -ho.boundingBox.min.x, ho.boundingBox.max.z, -ho.boundingBox.min.z) * 2.05 };
+}
+const ESP = [
+  [101, { alto: 8.2, fuste: .72, torcido: 1.0, grueso: .42, ramas: 9, desde: .42, largo: 3.4, sube: .30, copa: 1.85, hojas: 34, hoja: 1.75, celda: [0, .5], tinte: [.92, 1.0, .78], tinte2: [1.22, 1.06, .70] }],
+  [202, { alto: 9.6, fuste: .76, torcido: 1.5, grueso: .36, ramas: 8, desde: .46, largo: 2.7, sube: .55, copa: 1.6, hojas: 34, hoja: 1.55, celda: [.5, .5], tinte: [.86, .98, .80], tinte2: [1.12, 1.05, .80] }],
+  [303, { alto: 6.4, fuste: .62, torcido: 1.8, grueso: .34, ramas: 8, desde: .40, largo: 3.0, sube: .22, copa: 1.6, hojas: 32, hoja: 1.6, celda: [0, .5], tinte: [1.0, .98, .66], tinte2: [1.45, 1.05, .52] }]
+];
+export function crearArboles(scene, renderer, atm) {
+  const E = ESP.map(([s, o]) => especie(s, o)), mc = lisa(cortable(new T.MeshLambertMaterial({ map: TEX.corteza }))), mh = matLamina(TEX.hojas, { arbol: true, colores: true, viento: .22, paso: .62, corta: true }), ms = matSombra(TEX.hojas, false); mh.alphaToCoverage = true;
+  const mf = matLamina(TEX.hojas, { arbol: true, colores: true, viento: .22, paso: .62, fondo: true }); mf.alphaToCoverage = true; mf.colorWrite = false; mf.polygonOffset = true; mf.polygonOffsetFactor = 1; mf.polygonOffsetUnits = 4; mf.lights = false; mf.fog = false; mh.depthWrite = false;
+  const r = rng(4242), cerca = [[], [], []], lejos = [];
+  // cerca: rodean el muro y asoman las ramas hacia adentro
+  for (let i = 0; i < 26; i++) { const a = (i + r() * .6) / 26 * Math.PI * 2, m = Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), d = (22.6 + r() * r() * 7.5) / m, x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.abs(x) < 4 && z > 0) continue; cerca[Math.floor(r() * 3)].push([x, z, .82 + r() * .5, r() * 6.28]); }
+  for (let i = 0; i < 520; i++) { const a = r() * Math.PI * 2, d = 40 + Math.pow(r(), 1.5) * 250; const x = Math.cos(a) * d, z = Math.sin(a) * d; if (fbm2(x * .018 + 3, z * .018, 2) < -.12 + (d < 70 ? -.4 : 0)) continue; lejos.push([x, z, .8 + r() * .65, Math.floor(r() * 3), a]); }
+  const g = new T.Group(); scene.add(g); const M = new T.Matrix4(), Q = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
+  const ims = [], filas = []; E.forEach((e, k) => { const L = cerca[k], fila = { L, r: Math.max(e.alto, e.ancho) * .56, h: e.alto * .5, m: null, ti: null, M: null, T: null, v: 0, orden: '' }; filas.push(fila); for (const [geo, mat, hoja] of [[e.tr, mc, 0], [e.ho, mh, 1]]) { const gg = geo; if (hoja) { const n = L.length; gg.setAttribute('aTinte', new T.InstancedBufferAttribute(new Float32Array(n * 3).map((_, i) => .88 + .24 * ((Math.sin(i * 91.7 + k) * 43758.5) % 1 + 1) % 1), 3)); gg.setAttribute('aCelda', new T.InstancedBufferAttribute(new Float32Array(n * 4), 4)); }
+    const im = new T.InstancedMesh(gg, mat, L.length); L.forEach(([x, z, s, a], i) => im.setMatrixAt(i, M.compose(new T.Vector3(x, alt(x, z) - .05, z), Q.setFromAxisAngle(up, a), new T.Vector3(s, s, s)))); im.castShadow = im.receiveShadow = true; im.customDepthMaterial = hoja ? ms : SOMBRA.varias; im.computeBoundingSphere(); im.renderOrder = hoja ? 5 : 4; g.add(im); ims.push(im); if (hoja) { fila.ti = gg.attributes.aTinte; fila.T = fila.ti.array.slice(); im.instanceMatrix = fila.m; } else { fila.m = im.instanceMatrix; fila.M = fila.m.array.slice(); }
+      // a la pantalla van los que ve la cámara; a las sombras, todos
+      im.onBeforeRender = () => { im.count = fila.v; }; im.onBeforeShadow = () => { im.count = L.length; }; if (hoja) { const f = new T.InstancedMesh(gg, mf, L.length); f.instanceMatrix = im.instanceMatrix; f.boundingSphere = im.boundingSphere; f.renderOrder = 4.5; f.onBeforeRender = () => { f.count = fila.v; }; g.add(f); } } });
+  // fotos de los árboles: 3 especies x 8 rumbos en una textura
+  const S = 256, W = S * 8, HH = S * 3, rt = new T.WebGLRenderTarget(W, HH, { colorSpace: T.SRGBColorSpace, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, samples: 4 });
+  { const sc = new T.Scene(), sun = new T.DirectionalLight(atm.sun.color, atm.sun.intensity * .92); sun.position.copy(atm.sun.position).sub(atm.sun.target.position); sc.add(sun, sun.target, atm.hemi.clone()); const mm = new T.MeshLambertMaterial({ map: TEX.corteza }), mhl = mh.clone(); mhl.onBeforeCompile = mh.onBeforeCompile; mhl.customProgramCacheKey = mh.customProgramCacheKey; mhl.alphaToCoverage = false; mhl.depthWrite = true;
+    const at = renderer.autoClear, tm = renderer.toneMapping; renderer.autoClear = false; renderer.toneMapping = T.NoToneMapping; renderer.setRenderTarget(rt); renderer.setClearColor(0x3a5422, 0); renderer.clear();
+    E.forEach((e, k) => { const a = new T.Mesh(e.tr, mm), b = new T.Mesh(e.ho, mhl); sc.add(a, b); const s = Math.max(e.alto, e.ancho) * 1.10, cam = new T.OrthographicCamera(-s / 2, s / 2, s * .955, -s * .045, .1, 80); for (let d = 0; d < 8; d++) { const an = d / 8 * Math.PI * 2; cam.position.set(-Math.cos(an) * 30, 0, -Math.sin(an) * 30); cam.lookAt(0, 0, 0); cam.updateMatrixWorld(); rt.viewport.set(d * S, k * S, S, S); rt.scissor.set(d * S, k * S, S, S); rt.scissorTest = true; renderer.setRenderTarget(rt); renderer.render(sc, cam); } e.s = s; sc.remove(a, b); });
+    rt.scissorTest = false; rt.viewport.set(0, 0, W, HH); renderer.setRenderTarget(null); renderer.autoClear = at; renderer.toneMapping = tm; }
+  const pl = new T.PlaneGeometry(1, 1); pl.translate(0, .5, 0);
+  const mb = new T.MeshBasicMaterial({ map: rt.texture, alphaTest: .38, side: T.DoubleSide }); mb.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n attribute vec4 aCelda; attribute vec3 aTinte; varying vec3 vTi;').replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = aCelda.xy + vMapUv * aCelda.zw; vTi = aTinte;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n varying vec3 vTi;').replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= vTi / max( .55, min( 1., sampledDiffuseColor.a * 1.05 ) );'); };
+  const L2 = lejos.map(([x, z, s, k, a]) => { const d = ((Math.round(a / (Math.PI * 2) * 8) % 8) + 8) % 8, w = E[k].s * s, b = .82 + r() * .3; return { p: [x, alt(x, z) - (.12 + E[k].s * .045) * s, z], q: new T.Quaternion().setFromAxisAngle(up, -a - Math.PI / 2), s: [w, w * .95], c: [d / 8 + .002, k / 3 + .002, .996 / 8, .95 / 3], t: [b * (.94 + r() * .14), b, b * .94] }; });
+  const far = laminas(pl, mb, L2.sort((a, b) => Math.hypot(a.p[0], a.p[2]) - Math.hypot(b.p[0], b.p[2]))); far.renderOrder = 6; g.add(far);
+  const fr = new T.Frustum(), pv = new T.Matrix4(), es = new T.Sphere();
+  // ordena los árboles de cada especie: primero los que se ven, de cerca a lejos (los de adelante tapan a los de atrás)
+  const update = (cam) => { fr.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const q of filas) { let v = 0; const o = q.L.map(([x, z, s], i) => { es.center.set(x, alt(x, z) + q.h * s, z); es.radius = q.r * s; const d = Math.hypot(x - cam.position.x, z - cam.position.z), s1 = fr.intersectsSphere(es); if (s1) v++; return [s1 ? d : 1e4 + i, i]; }).sort((a, b) => a[0] - b[0]); q.v = v; const c = o.map((a) => a[1]).join(); if (c === q.orden) continue; q.orden = c; o.forEach(([, i], j) => { q.m.array.set(q.M.subarray(i * 16, i * 16 + 16), j * 16); q.ti.array.set(q.T.subarray(i * 3, i * 3 + 3), j * 3); }); q.m.needsUpdate = q.ti.needsUpdate = true; } };
+  return { grupo: g, cerca: ims, lejos: far, update };
+}
+// plantas del suelo: espigas, flores y helechos (láminas cruzadas)
+export function crearPlantas(scene, libre) {
+  const r = rng(99), F = [], He = [], q = () => new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), r() * 6.28);
+  for (let i = 0; i < 1500 && F.length < 520; i++) { const x = (r() * 2 - 1) * 28, z = (r() * 2 - 1) * 28, d = libre(x, z); if (d.tierra > .25 || d.muro < .35) continue; const zo = fbm2(x * .13 + 8, z * .13 + 2, 2), k = zo > .16 ? 1 : zo < -.20 ? 2 : fbm2(x * .2 - 9, z * .2, 2) > .14 ? 3 : 0; if (k === 0 && r() > .62) continue; if (k && r() > .75) continue; const h = (k === 0 ? .74 : k === 2 ? .56 : .50) * (.75 + r() * .5), b = .86 + r() * .24; F.push({ p: [x, alt(x, z) - .03, z], q: q(), s: [h * .72, h], c: [k / 4 + .002, 0, .246, 1], t: [b, b, b] }); }
+  for (let i = 0; i < 1600 && He.length < 95; i++) { const x = (r() * 2 - 1) * 26, z = (r() * 2 - 1) * 26, d = libre(x, z); if (d.tierra > .4 || d.muro < .22 || d.muro > 1.1) continue; const h = .62 + r() * .5, b = .78 + r() * .3; He.push({ p: [x, alt(x, z) - .04, z], q: q(), s: [h * 1.65, h * 1.35], c: [.5, 0, .5, .5], t: [b, b, b * .9] }); }
+  const g = new T.Group(); scene.add(g); const a = laminas(geoCruz(2), matLamina(TEX.flores, { celdas: true, viento: .16, paso: .5, pisa: true, corte: .35 }), F), b = laminas(geoCruz(3, .05, .49), matLamina(TEX.hojas, { celdas: true, viento: .09, paso: .5, pisa: true, corta: true }), He); for (const m of [a, b]) { m.receiveShadow = true; m.renderOrder = 2; g.add(m); } b.castShadow = true; b.customDepthMaterial = matSombra(TEX.hojas, true);
+  return { grupo: g, flores: a, helechos: b };
+}
